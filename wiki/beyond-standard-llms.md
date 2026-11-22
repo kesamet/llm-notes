@@ -7,7 +7,7 @@ tags: [llm-architecture]
 concepts: [linear-attention, text-diffusion, code-world-models, recursive-transformers]
 entities: []
 status: draft
-related: []
+related: [understanding-positional-embeddings-in-modern-llms.md]
 ---
 
 # Beyond Standard LLMs -- Wiki
@@ -73,6 +73,8 @@ A new wave of hybrid architectures emerged in 2025, mixing linear and full atten
 | Kimi Linear | 48B | Kimi Delta Attention (KDA) | MLA (no RoPE) | 3:1 | Active |
 
 A notable plot twist: MiniMax released M2 *without* linear attention, citing poor accuracy in reasoning and multi-turn tasks. However, Kimi Linear subsequently demonstrated that linear attention can work well with the right design.
+
+Kimi Linear's choice to omit RoPE in its MLA (full-attention) layers is part of a broader NoPE trend: the causal mask supplies implicit order, so explicit rotation is not always needed. See [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]] for how NoPE works and the empirical length-generalization evidence.
 
 ### Gated Attention
 
@@ -245,6 +247,13 @@ These models are currently specialized for grid-based puzzles (ARC, Sudoku, Maze
 
 ---
 
+## Evolution
+
+- **2026-07-17**: Initial extraction covering linear attention hybrids, text diffusion, code world models, and recursive transformers.
+- **2026-11-19**: Added NoPE context for Kimi Linear's MLA layers, cross-linked to [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]].
+
+---
+
 ## References
 
 - Sebastian Raschka's original article: https://magazine.sebastianraschka.com/p/beyond-standard-llms
@@ -263,4 +272,3 @@ These models are currently specialized for grid-based puzzles (ARC, Sudoku, Maze
 - Hierarchical Reasoning Model (HRM): https://arxiv.org/abs/2506.21734
 - Tiny Recursive Model (TRM) -- Less is More: https://arxiv.org/abs/2510.04871
 - Mixture-of-Recursions (MoR): https://arxiv.org/abs/2507.10524
-

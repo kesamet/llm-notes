@@ -1,4 +1,4 @@
---
+---
 title: "From GPT-2 to gpt-oss: Analyzing the Architectural Advances"
 type: summary
 source: "raw/from-gpt-2-to-gpt-oss-analyzing-the-architectural-advances.md"
@@ -7,7 +7,7 @@ tags: [llm-architecture]
 concepts: [rope, swiglu, moe, gqa, swa, rmsnorm, quantization, reasoning-effort-control]
 entities: [openai, gpt-oss]
 status: draft
-related: []
+related: [understanding-positional-embeddings-in-modern-llms.md]
 ---
 
 # From GPT-2 to gpt-oss: Analyzing the Architectural Advances -- Wiki
@@ -72,6 +72,8 @@ Both GPT-2 and gpt-oss are decoder-only transformers from the "Attention Is All 
 
 - RoPE was introduced in 2021 and became standard with Llama (2023)
 - Used by nearly all modern LLMs including gpt-oss and Qwen3
+
+By 2026 the RoPE baseline has splintered into variants: **partial RoPE** (rotate only a subset of each head's features; MiniMax-M3 rotates 64 of 128 dimensions) and **NoPE layers** (skip RoPE in some transformer blocks; SmolLM3 omits it every fourth layer). Inkling instead adds a learned relative position bias to attention scores, reviving a T5-style idea. Full RoPE remains the most common choice but its share is declining. See [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]] for the mechanisms, numerical walkthrough, and adoption trends.
 
 ### SwiGLU Replaces GELU
 
@@ -251,6 +253,13 @@ GPT-5 was released shortly after gpt-oss. The most surprising finding: gpt-oss b
 
 ---
 
+## Evolution
+
+- **2026-07-17**: Initial extraction tracing architectural changes from GPT-2 to gpt-oss (RoPE, SwiGLU, MoE, GQA, RMSNorm, quantization).
+- **2026-11-19**: Expanded the positional-encoding treatment beyond absolute-to-RoPE: added partial RoPE, NoPE layers, and learned relative position bias, cross-linked to [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]].
+
+---
+
 ## References
 
 - gpt-oss models: https://huggingface.co/openai/gpt-oss-20b, https://huggingface.co/openai/gpt-oss-120b
@@ -274,4 +283,3 @@ GPT-5 was released shortly after gpt-oss. The most surprising finding: gpt-oss b
 - Llama 2: https://arxiv.org/abs/2307.09288
 - Qwen3 from scratch: https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/11_qwen3
 - Build a Large Language Model (From Scratch): https://amzn.to/4fqvn0D
-

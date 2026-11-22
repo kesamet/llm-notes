@@ -7,7 +7,7 @@ tags: [llm-architecture, attention]
 concepts: [mha, gqa, mla, swa, dsa, gated-attention, hybrid-attention, kv-cache]
 entities: []
 status: draft
-related: []
+related: [understanding-positional-embeddings-in-modern-llms.md]
 ---
 
 # A Visual Guide to Attention Variants in Modern LLMs -- Wiki
@@ -173,7 +173,7 @@ Gated attention is not a separate attention family but a set of stability-orient
 
 1. **Output gate** — scales the attention result before adding it back to the residual stream.
 2. **Zero-centered QK-Norm** — replaces standard RMSNorm for Q and K projections.
-3. **Partial RoPE** — applies rotary position embeddings to only a subset of dimensions.
+3. **Partial RoPE** — applies rotary position embeddings to only a subset of dimensions (see [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]]).
 
 These are control and stability changes, not architectural redesigns on the scale of MLA or linear attention. In Qwen3-Next and Qwen3.5, gated attention appears as every fourth block, breaking up runs of Gated DeltaNet layers. Arcee Trinity also uses a related gating idea in a non-hybrid stack.
 
@@ -232,6 +232,14 @@ Nemotron pushes furthest from the transformer baseline. Nemotron 3 Nano interlea
 
 ---
 
+## Evolution
+
+- **2026-07-17**: Initial extraction documenting MHA, GQA, MLA, SWA, DSA, gated attention, and hybrid attention variants. Established attention efficiency hierarchy.
+- **2026-09-18**: Refined understanding. Hybrid architectures (periodic full attention + linear-time layers) break the linear MHA→GQA→MLA→SWA progression. Modern models use "sandwich" patterns for better quality-efficiency Pareto frontier.
+- **2026-11-19**: Cross-linked partial RoPE discussion to [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]]; gallery data shows partial RoPE became the majority choice among RoPE-using 2026 models.
+
+---
+
 ## References
 
 - LLM Architecture Gallery: https://sebastianraschka.com/llm-architecture-gallery/
@@ -250,4 +258,3 @@ Nemotron pushes furthest from the transformer baseline. Nemotron 3 Nano interlea
 - Gated Delta Networks paper: https://arxiv.org/abs/2412.06464
 - Mamba-3 paper: https://arxiv.org/abs/2603.15569
 - Attention Residuals paper: https://arxiv.org/abs/2603.15031
-

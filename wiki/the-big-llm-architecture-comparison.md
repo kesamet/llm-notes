@@ -7,7 +7,7 @@ tags: [llm-architecture]
 concepts: [attention, moe, normalization, positional-encoding, mtp, rope, swiglu, gqa]
 entities: [deepseek, qwen, llama, gemma, mistral]
 status: draft
-related: []
+related: [understanding-positional-embeddings-in-modern-llms.md]
 ---
 
 # The Big LLM Architecture Comparison -- Wiki
@@ -133,9 +133,12 @@ Replaces the single FeedForward block per transformer layer with multiple expert
 | **RoPE** | Rotates Q/K vectors relative to token position | Most modern LLMs |
 | **Partial RoPE** | RoPE applied to only a subset of head dimensions | MiniMax-M1/M2 (50%), Gemma 4 (25%) |
 | **NoPE** | No explicit positional encoding; relies on causal mask for order | SmolLM3 (every 4th layer), Trinity Large (global layers), Kimi Linear (MLA layers) |
+| **Learned relative position bias** | Adds a learned bias (conditioned on query hidden state and key distance) to attention scores before softmax | Inkling, T5 (simpler version) |
 | **YaRN** | RoPE rescaling for context length extension | Qwen3, Olmo 3 |
 
 **NoPE insight**: The causal attention mask already provides implicit directional information. NoPE has been shown to improve length generalization -- model performance degrades less with longer sequences.
+
+For a detailed treatment of these methods (including the RoPE rotation mechanics and 2025-2026 adoption trends), see [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]].
 
 ### Multi-Token Prediction (MTP)
 
@@ -373,6 +376,15 @@ Gemma 4's huge quality leap over Gemma 3 with near-identical architecture demons
 
 ---
 
+## Evolution
+
+- **2026-07-17**: Initial extraction comparing major open-weight architectures (DeepSeek, Qwen, Llama, Gemma, Mistral). Documented MoE dominance and standardization on GQA/MLA + MoE pattern.
+- **2026-08-08**: Updated with reasoning effort control implementations across model families.
+- **2026-09-10**: Added context on looped transformers as architectural evolution beyond standard decoder stacks.
+- **2026-11-19**: Added learned relative position bias (Inkling, T5) to the positional encoding table, cross-linked to [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]]. Gallery-trend evidence: full RoPE remains most common but its share fell from 2025 to 2026; partial RoPE became the majority among RoPE-using models; mixed RoPE/NoPE designs are growing from a small base.
+
+---
+
 ## References
 
 - DeepSeek V3: https://arxiv.org/abs/2412.19437
@@ -401,4 +413,3 @@ Gemma 4's huge quality leap over Gemma 3 with near-identical architecture demons
 - Mamba-2: https://arxiv.org/abs/2405.21060
 - YaRN: https://arxiv.org/abs/2309.00071
 - LLM Architecture Gallery: https://sebastianraschka.com/llm-architecture-gallery/
-
