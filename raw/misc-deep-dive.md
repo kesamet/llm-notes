@@ -1,3 +1,57 @@
+# How looped transformers are reshaping local AI
+In recent months, looped transformers have started to become a key component of local AI models. Standard transformer-based language models get smarter as you add more layers to them. But extra layers come at higher GPU memory costs.
+
+Looped transformers pass each token through their middle layers multiple times to add more computational depth without adding more parameters. Models like Thinking Machines' Inkling 2 Mini and Nvidia's Dory 1.0 4B show the power of looped transformers on coding and agentic tasks.
+
+But we’re also seeing the emergence of custom-made looped transformers. For example, FermiSense recently retrofitted Google's Gemma 4 31B into a looped transformer to customize it for special tasks without relying on large cloud-based models.
+
+For local AI applications, looped transformers are becoming a practical foundation that engineers can build on.
+
+How looped transformers trade compute for memory
+
+In a standard language model, each token passes exactly once through every transformer block before the next token is predicted. Each block has its own set of weights hosted in GPU memory.
+
+In contrast, a looped transformer has a stack of middle layers through which the token runs multiple passes. This structure reduces the memory required for the model’s weights. But the math operations remain the same and each pass repeats the matrix multiplications of the looped layers.
+
+Consumer devices and single-GPU servers are usually memory bound, so trading extra compute for a smaller memory footprint is an advantageous tradeoff.
+
+Thinking Machines' Inkling 2 Mini is a mixture-of-experts (MoE) model that uses the looped transformer architecture. It comes with a 1-million-token context window and image input, and it shows what a looped transformer achieves at laptop scale:
+
+Architecture: Inkling Mini 2 has 24 decoder layers split into four blocks of six. The first and last six-layer blocks run once, while the middle 12 layers are looped three times. This gives each token 48 layer executions.
+Parameters: Inkling Mini 2 has 26.4B total parameters. Each token activates 3.4B unique parameters (5.4B if you consider the loop-counted parameters). The model fits in roughly 20 GB, small enough for 32 GB Apple Silicon Macs and NVIDIA DGX Spark servers.
+Efficiency: Inkling 2 Mini scores 20 on the Artificial Analysis Intelligence Index, matching the dense Qwen3.8 27B while being roughly 6x cheaper and 4x faster than the latter.
+Another example is Nvidia’s Dory 1.0 4B, a looped transformer that supports inference-time flexibility. Dory requires just 3.2 GB of VRAM, small enough to fit on edge devices.
+
+Dory has an 8-layer input block, a 20-layer shared recurrent block, and an 8-layer output block. Interestingly, instead of settings a fixed loop count, Dory allows developers to set 1, 2, or 4 loops at inference time, allowing for 36 to 96 layers of execution:
+
+Coding and agent gains: On SWE-bench Verified, Dory scores 50.3% at one loop. At four loops, it scores 61.8%, surpassing Gemma 4 26B-A4B (57.4%) and matching Qwen3.5-9B (61%).
+Shorter outputs: By increasing loop counts, Dory solves tasks with fewer tokens by letting the extra work take place inside internal layer states (no everyone is a fan of this though).
+Retrofitting dense models for private workflows
+
+Most engineering teams don’t have the resources to pretrain a looped transformer from scratch. AI lab FermiSense recently demonstrated an alternative. They converted a dense open-weight model into a looped transformer for a specific task.
+
+FermiSense wanted a model that could run inside each customer's own IT environment to meet security rules and keep sensitive information private. Frontier cloud APIs were off the table, and an off-the-shelf local model fell short on the task's reasoning demands.
+
+FermiSense modified the open-source Gemma 4 31B by borrowing the post-training technique used by Inkling 2 Mini. They trained the middle layers for looping using On-Policy Self-Distillation (OPSD).
+
+In standard distillation, a larger model acts as a teacher and a smaller one as the student. In OPSD, a frozen version of the student model also acts as its own teacher, using extra information such as the ground-truth answers. The student generates its own responses and tunes the parameters of the looped layers to align with the correct teacher responses.
+
+FermiSense tested two looped variants on a medical-device tender compliance task: a narrow loop repeating 12 middle layers and a wide loop repeating 24 layers. Both trained via OPSD on a small dataset of 61 products in just a few hours on a single GPU.
+
+On their unseen tasks, both models peaked at three loops: the narrow loop reached 84.7% accuracy and the wide loop hit 85.9%, beating the base Gemma 4 (83.1%) by 2.8 percentage points while also reducing errors to a sixth of the baseline.
+
+Trade-offs of looped transformers
+
+Looped transformers solve specific bottlenecks, so they require deliberate architecture choices rather than blind drop-in adoption. The benchmarks results of Inkling 2 Mini and Dory 1.0 4B show four engineering constraints to plan around:
+
+Reasoning vs knowledge: Adding loops to a model improves coding, tool calling, and instruction following. However, factual recall doesn’t change. Thinking harder in internal layers cannot retrieve facts missing from the weights.
+Less visible reasoning: Because looped models perform more work inside hidden activations instead of producing chain-of-thought (CoT) tokens, developers have less visibility into the model’s reasoning process.
+KV cache management: LLMs use key-value (KV) cache to store previous token states so they do not recompute the full conversation on every step. Standard caching saves separate entries for every loop pass, making memory grow linearly with loop count. Dory has an optional “last_loop” mode that only keeps the last loop values, keeping KV memory flat with a minimal accuracy penalty.
+New runtime paths: Looped execution requires explicit inference-engine support. Native implementations already exist across vLLM, SGLang, Ollama, and llama.cpp.
+Despite these caveats, looping provides AI applications a new lever to control costs and accuracy. Getting stronger reasoning out of local hardware setups no longer depends solely on waiting for the next generation of GPUs.
+
+---
+
 # Three new efficiency playbooks for AI agents running on local LLMs
 If you want to run a coding agent locally, the underlying model will need enough memory to inspect and modify a repository and iterate until it passes the tests. Until recently, compressing models broke multi-step reasoning and tool use, making them limited beyond single-turn tasks.
 
@@ -47,14 +101,12 @@ Latent MoE: Edge0 replaces routed experts across all layers with 512 smaller exp
 Tiered memory: Instead of cramming 145B parameters into VRAM, the Edge0 reads a 51.2 GB n-gram embedding table from an NVMe SSD, splits hot and warm experts across GPU VRAM and system RAM, and adds a 1.26B MTP draft head.
 At 3 to 4 bits (Q3_K or NVFP4), 10.12B active parameters stream roughly 4 to 5 GB per token, on par with Bonsai 2.5's ~5.9 GB dense inference while holding five times the total parameter capacity.
 
-alpha_signal_image_1
 On Edge0's evaluations, it beats Qwen3.8-Flash-Next on DeepSWE and Terminal-Bench 2.1. It trails slightly on general knowledge benchmarks like GPQA-Diamond. Streaming offloaded experts over host RAM and PCIe explains why its 4090 speed lands at half of Bonsai 2.5's VRAM-resident pace.
 
 You’ll still need 106.3 GB of space on a local NVMe drive, 23.1 GiB of VRAM, and 31.3 GiB of system RAM. Edge0 also doesn’t have official Ollama or llama.cpp support yet. And its Community Model License 1.0 permits personal and internal business use while requiring a separate commercial license for hosted model services or bundled assistants.
 
 Implications for AI engineers and practitioners
 
-alpha_signal_image_2
 Three decisions stand out for teams shipping local or private agents today:
 
 Match compression to your hardware ceiling: Use sub-2-bit ternary models like Bonsai 2.5 for 8 to 12 GB memory limits. Choose NariQ on 12 to 16 GB cards. Choose sparse, tiered models like Edge0-145B on beefy workstations that require coding accuracy.
@@ -72,7 +124,6 @@ The model is also competitive with leading proprietary models. At maximum reason
 
 Sebastian Raschka called the release a “big overhaul” and argued that DeepSeek could have called it V5.
 
-alpha_signal_image_1
 For engineers, the interesting part is how DeepSeek separated model capacity from the resources needed to serve it. Parameter count alone says less about production cost when architectures can change how much of the model runs on each token, how much context must stay in memory, and how much work is required to retrieve it. V4.1-Flash provides a useful case study in all three.
 
 A much bigger model
@@ -89,7 +140,6 @@ The KV cache connects these phases. Transformer attention creates key and value 
 
 KV cache efficiency matters for agents because their contexts accumulate. A coding agent might carry source files, conversation history, retrieved documentation and dozens of tool results. DeepSeek has steadily reduced the global KV footprint for these workloads, from around 48 KB per token in V3.2 to 3,514 bytes in V4-Flash and 890 bytes in V4.1-Flash.
 
-alpha_signal_image_2
 Causal Encoder-Decoder: make reading cheaper
 
 In a conventional decoder-only Transformer, every input token moves through the entire model during prefill. Each layer creates a new representation of the prompt and derives the keys and values that it will later need during generation. If the prompt contains hundreds of thousands of tokens, all of that work happens before the model produces its first output.
@@ -98,7 +148,6 @@ DeepSeek changes that with its Causal Encoder-Decoder (CED) architecture. The fi
 
 As a result, DeepSeek-V4.1-Flash only uses 8B active parameters for each input token and 16B for each generated token. (V4-Flash activated around 13B for both.)
 
-alpha_signal_image_3
 SWA Bounded Replay: store less local context
 
 V4.1 also uses Sliding-Window Attention (SWA). Full attention lets each token look across the entire preceding context. SWA gives each layer a much smaller local view instead to reduce the costs of computing and storing KV cache.
@@ -119,7 +168,6 @@ DeepSeek already used compressed sparse attention in V4. V4.1 introduces Compres
 
 It divides attention layers into three modes. A “Full” layer creates a fresh KV state and indexes relevant tokens. A “Reindex” layer shares the existing KV but performs its own search, allowing it to choose a different subset of the history. A “Reuse” layer shares both the KV and an earlier set of selected positions.
 
-alpha_signal_image_4
 Instead of every layer keeping a separate copy of the model’s history, multiple layers can treat compressed historical state as a shared memory resource. That removes one of the factors that makes KV cache grow so quickly in conventional architectures.
 
 Hierarchical indexing: make sparse attention cheap to search
@@ -128,7 +176,6 @@ Before the sparse attention mechanism can attend to a few hundred useful positio
 
 DeepSeek solves this with a “Hierarchical Sparse Indexer.” The first Full decoder layer searches the wider history and creates a candidate pool of up to 2,048 blocks. Later Reindex layers search only inside this pool, and individual attention layers ultimately select up to 512 compressed positions.
 
-alpha_signal_image_5
 The important point is that the deeper search no longer grows directly with the full context. Once context windows reach hundreds of thousands of tokens, finding the relevant memory can become a substantial cost of its own. V4.1 bounds that cost as well as the size of the memory being searched.
 
 Finally, DeepSeek-V4.1-Flash compresses the remaining main KV cache further by storing it in FP4 format (four-bit floating-point values), compared to FP8 for V4-Flash.
@@ -166,7 +213,6 @@ Most language models today are autoregressive. They generate text by predicting 
 
 This also makes it difficult for the model to revise earlier decisions. Once the model generates a token, it cannot directly change that token within the same decoding pass. Techniques such as chain-of-thought reasoning help models plan before producing final answers, but they still depend on sequential token generation.
 
-alpha_signal_image_1
 Diffusion language models (DLMs) offer one alternative. Instead of predicting tokens from left to right, they work on entire blocks simultaneously and refine the output through successive steps. However, this comes with several limitations:
 
 They often require many sampling steps to achieve good quality.
@@ -184,17 +230,14 @@ NCM first represents the answer as a hierarchy of discrete codes, which represen
 
 The researchers illustrate this with a German-to-English translation example. At the earliest levels, the decoded text is incomplete and does not fully capture the original sentence. As NCM generates additional levels, the translation becomes more accurate and detailed. The intermediate outputs can contain mistakes, which later levels may correct.
 
-alpha_signal_image_2
 To learn this representation and generation process, NCM uses two training stages.
 
 Stage 1: Learning to represent text. A multiscale autoencoder learns to compress text into hierarchical codes and reconstruct the original sequence from them. This helps the model learn representations that carry meaningful information at different levels of detail.
 
-alpha_signal_image_3
 Stage 2: Learning to generate the hierarchy. A transformer learns to predict the codes at each level, using reconstructions from earlier levels as context. During training, all levels can be predicted in a single forward pass because the correct earlier representations are available. (During inference, the model must generate levels sequentially, but it predicts all codes within each level in parallel.)
 
 The prediction mechanism is key to NCM's efficiency. An autoregressive model needs a sequential generation step for each output token. NCM needs one step for each hierarchical level, typically far fewer than the total number of output tokens. The earlier levels also contain shorter sequences, reducing their computational cost.
 
-alpha_signal_image_4
 NCM in action
 
 The researchers evaluated NCM on language modeling, translation, summarization, and Sudoku. They compared it with autoregressive and diffusion-based methods, generally using generators with around 100 million parameters.
@@ -205,7 +248,6 @@ Faster generation at competitive quality: On the LM1B language modeling benchmar
 
 Promising results for reasoning tasks: On hard Sudoku puzzles, NCM outperformed the strongest competing method while requiring fewer model evaluations. Sudoku requires satisfying constraints across the entire board, making it a useful test of coarse-to-fine refinement.
 
-alpha_signal_image_5
 Lower training-token budgets: In the experiments, NCM required 4–5× fewer training tokens than strong diffusion baselines.
 
 The researchers also explored how faster generation can improve quality by allocating more compute at inference time. They tested minimum Bayes risk (MBR) decoding, where the model generates multiple candidate answers and selects the one with the highest average similarity to the others.
@@ -243,7 +285,6 @@ Timestral takes the foundation-model approach to forecasting. Basically, Timestr
 
 Consider a retailer planning its inventory for next month. A developer supplies historical daily sales as numerical arrays and requests a forecast for the next 30 days. The pretrained model predicts future sales without a new training run for that retailer.
 
-alpha_signal_image_1
 The developer can also provide related information, such as past promotions or holidays scheduled during the forecast period. Timestral supports multiple related series and additional variables, aka “covariates.”
 
 Instead of generating an explanation in prose, it returns numerical predictions, including the median and quantiles that describe a range of possible outcomes. An inventory system can use a higher quantile to plan for stronger-than-expected demand.
@@ -252,7 +293,6 @@ Under the hood, Timestral uses a transformer (like LLMs), but its inputs are pat
 
 This helps the model learn to forecast over different time horizons while preserving historical information. Mistral first pretrained it on synthetic sequences containing trends, seasonal changes, noise, and relationships between variables, then continued training with real and synthetic data.
 
-alpha_signal_image_2
 The family comes in four sizes: 5M, 28M, 123M, and 209M parameters. Mistral reports leading results on multiple industry benchmarks. In one CPU test, the smallest model forecast 96 steps from 2,048 observations in 17 milliseconds using eight threads.
 
 Beyond language: The rise of specialized foundation models
@@ -263,7 +303,6 @@ TabPFN is a tabular foundation model. Given rows with known outcomes, it predict
 
 Kumo Relational is a foundation model designed for relational databases. it predicts outcomes using linked tables of customers, orders, and products, preserving relationships and timestamps. NVIDIA reports beating supervised baselines across 41 tasks on 15 databases. Its Predictive Query Language lets AI agents request predictions.
 
-alpha_signal_image_3
 And another popular example is Jev and the broader category of decision models. Jev takes application state and produces typed decisions and probability estimates. It can classify records, route requests, score options, or choose predefined actions.
 
 These models bring pretrained capabilities to new tasks through zero-shot predictions or in-context examples.
@@ -282,7 +321,6 @@ Timestral forecasts demand over the coming weeks.
 TabPFN estimates stockout risk from labeled historical records.
 Kumo Relational predicts supplier delays using connected order, shipment, and supplier data.
 Jev classifies findings into predefined categories, such as routine monitoring or human review.
-alpha_signal_image_4
 The reasoning model can combine these results, explain its recommendations, and identify decisions requiring approval. Application code can check inventory limits and purchasing rules before taking action.
 
 For developers, the practical starting point is to break workflows into tasks. Determine where flexible reasoning is required, where a specialized model can make a measurable prediction, and where deterministic code is sufficient.
@@ -312,7 +350,6 @@ This is particularly evident in the “prefill” stage, where the model must pr
 
 When generating new tokens, the “decode” stage, the model must also consult the entire context for each new token, which also becomes slow and expensive as the context grows.
 
-alpha_signal_image_1
 Sparse attention solves the compute bottleneck by selecting a limited set of keys for each query. Methods such as DeepSeek Sparse Attention (DSA) use a smaller, cheaper indexer to score candidates. Other approaches group neighboring keys into blocks and score the blocks instead.
 
 But if the indexer still examines every previous key or block, its prefill work continues to grow quadratically. For example, in a 10-million-token experiment with GLM-5.3-Flash, which uses a variant of DSA, selecting relevant tokens consumed 98% of an attention layer's prefill time.
@@ -327,12 +364,10 @@ Represent: Create compact representations of keys for selection.
 Organize: Organize keys into clusters based on their similarities, and store a representative vector, called a “centroid,” for each cluster.
 Search: Compare each query with cluster centroids and select the groups most likely to contain relevant information.
 Attend: Retrieve the original keys from those groups and perform conventional attention over them, alongside a recent-token window and a few initial tokens that remain accessible.
-alpha_signal_image_2
 The researchers propose two ways to search the clusters. “Flat search” compares a query with every cluster centroid. This is simple but the search tax grows with the number of clusters. “Tree search” optimizes search by organizing clusters into hierarchies and following promising branches.
 
 There are also two ways to integrate LSA into models. Distilled LSA (D-LSA) adds a trained indexer to an existing model. The indexer learns to reproduce the model's attention preferences while the original model remains frozen.
 
-alpha_signal_image_3
 Native LSA (N-LSA) incorporates clustering during training, learning through the usual next-token prediction task without a separate teacher or index projections.
 
 What the experiments show
@@ -343,7 +378,6 @@ At 10 million tokens on an NVIDIA H200, D-LSA accelerated one GLM attention laye
 
 In end-to-end serving across eight H200 GPUs, GLM's time to first token improved by 2.2 times, and its time per output token by 2.1 times. Qwen's time to first token improved by 9.2 times.
 
-alpha_signal_image_4
 On RULER, a benchmark for long-context retrieval and reasoning, Qwen improved by scoring 63.9 at 10 million tokens against 59.9 for full attention. GLM, however, lost up to eight points at contexts of two to five million tokens relative to its sparse-attention baseline.
 
 They tested N-LSA by training a 500-million-parameter hybrid model at up to 128,000 tokens. It matched full attention's validation loss and trained 1.6 times faster per attention layer and 1.24 times faster end to end. It also retained more long-context accuracy than other baseline attention methods such as sliding-window attention (SWA).
@@ -375,7 +409,6 @@ When an LLM generates a token, it must attend to all the tokens that precede it.
 
 The researchers measured the impact on three open-weight models running on NVIDIA H100 GPUs. Reducing the configured context window from 256,000 to 16,000 tokens increased output-token throughput by 3.6 times for GLM 5.2, 5.6 times for Kimi K2.6 and seven times for Qwen 3 Coder Next.
 
-alpha_signal_image_1
 The study identifies two ways different types of long-context tasks:
 
 Long-horizon tasks: An agent adds commands, tool outputs, and decisions as it works through a multi-step job.
@@ -392,14 +425,12 @@ Long-running agents can forget much of their history
 
 On long-horizon benchmarks, threshold-based compaction generally kept accuracy close to the full-history baseline. On SWE-bench Verified, Claude Opus 4.5 solved 70% of tasks without compaction and 74.8% at its best compaction setting. GPT 5.6 Sol improved from 84.4% to 88.8% at its best setting.
 
-alpha_signal_image_2
 Long documents can be read selectively
 
 For long-input tasks, the researchers used a different strategy. Instead of placing entire documents in the prompt, they stored them as files. Agents could search those files with commands such as grep and import relevant passages into the model's context.
 
 This approach matched or improved accuracy across almost all seven long-input benchmarks. In many tasks, agents finished without performing a single compaction. Most of the benefit came from deciding what to read, rather than summarizing what had already been read.
 
-alpha_signal_image_3
 One action at a time
 
 The researchers also tested single-action compaction. After each tool action, the agent produced an updated description of its task state. That state became the starting point for its next action, while the previous conversation was discarded.
@@ -456,7 +487,6 @@ Vector search happens in a multi-step search, where the query embedding is compa
 
 To update the centroids of the document corpus, Lloyd’s k-means scans every vector in the dataset. To refine the centroids, Lloyds repeats the full-pass cycle (aka epoch) 20-25 times.
 
-alpha_signal_image_1
 The compute cost of Lloyd’s k-means becomes prohibitive as documents grow to millions. Consequently RAG teams are forced to postpone index rebuilds in stores with shifting corpora, such as support tickets, product docs, or news feeds.
 
 Meanwhile, appending new documents without recalculating the clusters causes the centroids to lose their accuracy. As a result, the clusters can become lopsided (some containing too many documents and some too few), resulting in higher latency and lower recall accuracy.
@@ -465,7 +495,6 @@ In LLM data pipelines, slow clustering also drags down semantic deduplication, w
 
 The obvious fix to scanning every document is to update centroids incrementally on small slices of data. That is how mini-batch k-means works. Built on James MacQueen’s 1967 update rule, mini-batch k-means replaces full-dataset passes with faster partial updates.
 
-alpha_signal_image_2
 Mini-batch k-means has three key challenges:
 
 It requires manual tuning of the clustering parameters for every new dataset
@@ -480,7 +509,6 @@ At a high level, e-means combines the best of both worlds: the speed of mini-bat
 Lower compute and memory costs: e-means needs fewer passes over the data and uses custom GPU code that reduces memory requirements.
 Higher clustering accuracy: It has better accuracy than 25-epoch Lloyd across datasets.
 No classic mini-batch pitfalls: It requires no per-dataset tuning, produces almost no dead clusters, and keeps cluster sizes balanced.
-alpha_signal_image_3
 Three core design choices drive these results:
 
 Moving averages that forget early mistakes: Instead of storing every historical assignment, e-means updates each centroid with an exponential moving average (EMA). Centroids track recent data while gradually fading out outdated early guesses. The mild noise from small batches also helps centroids escape bad groupings that happen in Lloyd’s method.
@@ -490,7 +518,6 @@ Two additional engineering touches convert fewer passes into wall-clock speed. F
 
 Second, it uses fused GPU kernels to combine distance calculation and cluster assignment into a single pass without filling GPU memory. On an H100 GPU with 10 million vectors and 65,536 clusters, 25 epochs of plain PyTorch Lloyd take 142 to 155 seconds and Flash-KMeans takes 14 to 22 seconds. Meanwhile, e-means cuts Flash-KMeans’ end-to-end GPU runtime by 10 to 45 times.
 
-alpha_signal_image_4
 In practice, these gains change how teams schedule routine index and data-pipeline work:
 
 Dynamic RAG indexing: With a 50-million-document index of live support tickets or internal docs, a 25-pass Lloyd reindexing would tie up GPUs or stall CPU batch jobs, pushing teams to delay re-clustering for months. With e-means, rebuilding the cluster map becomes fast enough to run as a scheduled weekly or nightly job, preserving search quality without touching embeddings or query-time retrieval.
