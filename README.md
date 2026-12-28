@@ -31,7 +31,7 @@ llm-notes/
 ├── prompts/ # Operational prompts and workflows
 │ └── raw-to-wiki.md # Ingest workflow
 └── scripts/ # Automation and validation
-│ └── extract.py # CLI tool: URL/PDF → markdown in raw/
+  └── extract.py # CLI tool: URL/PDF → markdown in raw/
 ```
 
 ## Workflows
