@@ -7,7 +7,7 @@ tags: [llm-architecture, inference, training, agents, multimodal, kv-cache, quan
 concepts: [csa2, ced, swa-bounded-replay, persistent-kv-cache, cross-layer-kv-sharing, kv-cache, quantization, moe, mhc, engram, dspark, speculative-decoding, rlvr, grpo, on-policy-distillation, think-tokens, multimodal, muon]
 entities: [deepseek, deepseek-v4, deepseek-v41-flash]
 status: draft
-related: [compressed-sparse-attention-2.md, swa-bounded-replay.md, deepseek.md, kv-cache-optimization.md, attention-mechanisms.md]
+related: [compressed-sparse-attention-2.md, swa-bounded-replay.md, deepseek.md, kv-cache-optimization.md, attention-mechanisms.md, looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap.md]
 ---
 
 # DeepSeek-V4.1-Flash: Pushing the Limits of KV Cache Compression -- Wiki
@@ -49,6 +49,7 @@ related: [compressed-sparse-attention-2.md, swa-bounded-replay.md, deepseek.md, 
 - [Performance across Scaffolds](#performance-across-scaffolds)
 - [Multi-Agent Results](#multi-agent-results)
 - [Limitations](#limitations)
+- [Independent Evaluation (December 2026)](#independent-evaluation-december-2026)
 - [Key Takeaways](#key-takeaways)
 - [Evolution](#evolution)
 - [References](#references)
@@ -446,6 +447,35 @@ Multi-agent configurations outperform single-agent counterparts **at every deadl
 
 ---
 
+## Independent Evaluation (December 2026)
+
+Artificial Analysis published third-party scores for the 1214 release in mid-December 2026, and the ranking depends heavily on which harness produced them.
+
+| Metric | DeepSeek V4.1 Flash 1214 | Kimi K3.1 Pro |
+|---|---|---|
+| Intelligence Index v5.0.2 | 40.6 | 46.6 |
+| API cost per task | $0.86 | $3.68 |
+| Output tokens per task | 208k | 72k |
+| Coding Agent Index v2.1 (native harness) | 48.99 | 48.64 |
+| Coding-agent cost per task | $0.43 | $2.94 |
+
+DeepSeek generates almost 3x the output tokens and still costs under a quarter as much — token efficiency and price efficiency point in opposite directions. The 1017 → 1214 jump from 32.4 to 40.6 index points came with **no architecture change**, which is a post-training and data result.
+
+**The harness confound.** AA's main index runs Terminal-Bench 4.1 (10% weight) and Terminal-Bench-Science (15% weight) under `mini-swe-agent`, a minimal harness without context compaction. About 41% of DeepSeek's Terminal-Bench-Science attempts hit the 1-million-token limit and counted as failures, against a 30% measured success rate; DeepSeek reported 46.5% on the same benchmark in Claude Code, which compacts context.
+
+| Correction | Index effect | Score |
+|---|---|---|
+| AA baseline | — | 40.64 |
+| Substituting DeepSeek's own Terminal-Bench-Science result | 0.15 x 16.02 = +2.40 | 43.05 |
+| Also substituting Terminal-Bench 4.1 | 0.10 x 8.07 = +0.81 | 43.85 |
+| Also substituting FrontierCode-AA 2.0 | 0.15 x 1.09 = +0.16 | ~44.01 |
+
+In the native-harness Coding Agent Index (equal weights over SWE-Atlas-QnA-AA, FrontierCode-AA 2.0, and Terminal-Bench 4.1), DeepSeek leads Kimi by 0.35 points: it is ahead 63% vs 57% and 29% vs 22%, and behind 54% vs 67% on Terminal-Bench 4.1. That index excludes Terminal-Bench-Science — the benchmark where the harness deficit was largest — so per-benchmark and composite views of the two models genuinely disagree.
+
+Context: the best open-weight model was **106 days behind** the proprietary frontier as of 16 December 2026 (Kimi K3.1 Pro's lag was 64 days at its 4 November weights release), and both open-weight leaders remain several points behind Claude Fable 5.2 (58.47) and GPT-6.3 Astra (55.29) on the Coding Agent Index. See [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]] for the full analysis.
+
+---
+
 ## Key Takeaways
 
 1. **KV cache size, not decode compute, is now the binding constraint for long-horizon agents.** V4.1-Flash reduces global KV to `890 bytes/token` (1/4 of V4-Flash) and persistent KV to ~1/8, while raising measured agentic performance -- the efficiency and capability claims move together rather than trading off.
@@ -473,6 +503,7 @@ Multi-agent configurations outperform single-agent counterparts **at every deadl
 ## Evolution
 
 - **2026-10-19**: Initial extraction from DeepSeek-V4.1-Flash technical report (arXiv 2609.19969v1). Documented CSA2 cross-layer reuse and the three operating modes, the Hierarchical Sparse Indexer, Causal Encoder-Decoder, SWA Bounded Replay and persistent KV cache restructuring, FP4 main KV cache, Single-Pass mHC and Mega-mHC, Engram, DSpark, head-wise Muon and Sinkhorn-balanced updates, 45T-token multimodal pre-training, and reasoning-effort RL with scalar `b` in {1..100}. Established the KV-cache framing: global `890` bytes/token (`1/4` of V4-Flash), persistent ~`1/8`, and nearly flat decode FLOPs across a `256x` context extension.
+- **2026-12-28**: Added independent Artificial Analysis scores for the 1214 release: 40.6 on Intelligence Index v5.0.2 at $0.86/task with 208k output tokens per task, versus Kimi K3.1 Pro's 46.6 at $3.68 and 72k tokens. Recorded the harness confound (mini-swe-agent without compaction; 41% of Terminal-Bench-Science attempts exhausted the 1M-token limit) and the resulting index corrections (40.64 → ~43.9, or 48.99 vs 48.64 on the native-harness Coding Agent Index). Also noted the 32.4 → 40.6 improvement between 1017 and 1214 occurred with no architecture change.
 
 ---
 

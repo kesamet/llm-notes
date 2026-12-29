@@ -7,7 +7,7 @@ tags: [llm-architecture, attention]
 concepts: [mha, gqa, mla, swa, dsa, gated-attention, hybrid-attention, kv-cache]
 entities: []
 status: draft
-related: [understanding-positional-embeddings-in-modern-llms.md]
+related: [understanding-positional-embeddings-in-modern-llms.md, looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap.md]
 ---
 
 # A Visual Guide to Attention Variants in Modern LLMs -- Wiki
@@ -210,6 +210,25 @@ Nemotron pushes furthest from the transformer baseline. Nemotron 3 Nano interlea
 | **Ling 2.5** | Lightning Attention | MLA | — |
 | **Nemotron 3 Nano** | Mamba-2 | Self-Attention | Mostly Mamba-2 |
 
+### The End of Full Attention (H2 2026)
+
+By the second half of 2026 the gallery track has reached a structural milestone: **no new open-weight release uses full attention in every layer.** Raschka's classification and counts:
+
+| Category | Definition | H2 2026 share |
+|---|---|---|
+| **Full attention throughout** | Global MHA, GQA, dense MLA, or CCA in every layer | None |
+| **Some full attention** | Full global attention mixed with SWA/chunked attention, Gated DeltaNet, KDA, Mamba-2, Lightning Attention, convolutions, sparse attention | ~50% |
+| **No full attention** | Zero dense global layers | ~50% |
+
+The trajectory was monotonic: 2025 was dominated by full-attention models with hybrids emerging, H1 2026 was mostly "some full attention" hybrids, and H2 2026 split evenly between partial and zero global attention.
+
+Two separate efficiency gains are at work, and conflating them obscures the trade-off:
+
+- **Attention computation** falls when sparse or selected attention runs the expensive operation only over chosen tokens or blocks. Retrieval from distant positions is preserved because selection is content-based rather than a fixed window.
+- **Retained-context memory** falls when recurrent layers (Gated DeltaNet and similar) hold a fixed-size state. Compressing history weakens exact retrieval, which is why such layers are always mixed with sparse or full attention rather than used alone.
+
+Qwen4-35B-A3B (30 Gated DeltaNet layers, 10 Qwen Sparse Attention layers) and Amazon Ergo 1.1T (classic SWA + GQA) are late-2026 instances of the two ends of this spectrum. See [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]].
+
 ---
 
 ## Key Takeaways
@@ -237,6 +256,7 @@ Nemotron pushes furthest from the transformer baseline. Nemotron 3 Nano interlea
 - **2026-07-17**: Initial extraction documenting MHA, GQA, MLA, SWA, DSA, gated attention, and hybrid attention variants. Established attention efficiency hierarchy.
 - **2026-09-18**: Refined understanding. Hybrid architectures (periodic full attention + linear-time layers) break the linear MHA→GQA→MLA→SWA progression. Modern models use "sandwich" patterns for better quality-efficiency Pareto frontier.
 - **2026-11-19**: Cross-linked partial RoPE discussion to [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]]; gallery data shows partial RoPE became the majority choice among RoPE-using 2026 models.
+- **2026-12-28**: Added the H2 2026 gallery milestone: zero full-attention releases, with the remaining share split evenly between "some full attention" hybrids and stacks with no dense global layers. Separated the two efficiency mechanisms (less attention computation from content-based sparsity vs. fixed-size recurrent state) and noted Qwen4's QSA hybrid and Amazon Ergo's SWA+GQA as late-2026 endpoints of the spectrum.
 
 ---
 
