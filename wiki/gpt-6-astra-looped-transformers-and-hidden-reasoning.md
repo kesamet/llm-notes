@@ -7,7 +7,7 @@ tags: [llm-architecture]
 concepts: [looped-transformers, hidden-reasoning, test-time-compute]
 entities: [openai, gpt-6-astra]
 status: draft
-related: []
+related: [looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap.md]
 ---
 
 # GPT-6 Astra, Looped Transformers, and Hidden Reasoning -- Wiki
@@ -153,6 +153,22 @@ Looped transformers share conceptual similarity with **recurrent neural networks
 | **Information flow** | Hidden state carries forward token-by-token | Attention still passes information between tokens |
 | **Processing** | One token at a time | All tokens processed in parallel per pass |
 
+### Inference Cost of Extra Passes (Inkling 2 Mini, December 2026)
+
+Thinking Machines released **Inkling 2 Mini Base**, an open pre-SFT/pre-RL checkpoint with 24 layers whose middle 12 (layers 7-18) run 3 times with shared weights, for 48 layer applications per token. It is 26.4B total / 5.4B active (3.4B for a single pass plus ~1.0B for each extra loop), 8 of 128 experts, ~20 GB in NVFP4/MXFP8, and fits on a single DGX Spark.
+
+Timing with the variable-loop research checkpoint on a DGX Spark, vLLM 0.35.0, 4,096-token prompt, 128 generated tokens, batch 1, median of 5 runs:
+
+| Passes | Throughput | ms/token | Marginal cost per extra pass |
+|---|---|---|---|
+| 1 | 68.0 tok/s | 14.7 | — |
+| 2 | 48.6 tok/s | 20.6 | +5.9 ms |
+| 3 | 37.8 tok/s | 26.4 | +5.8 ms |
+
+The throughput drop looks non-linear (19.4 tok/s then 10.8 tok/s) but the marginal *time* per pass is constant, because tok/s is the reciprocal of per-token latency. Looping is therefore a linear per-token cost that can be traded at inference time — and 37.8 tok/s remains usable for a local model.
+
+See [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]] for the full roundup context.
+
 ---
 
 ## Hidden Reasoning Traces
@@ -183,6 +199,15 @@ Jakub Pachocki (OpenAI Chief Scientist) clarified:
 
 Astra's system card notes reduced monitorability of reasoning traces (mostly shorter, less informative), but this doesn't establish looping as the root cause.
 
+### Anthropic Model 7 (December 2026)
+
+Anthropic's December 2026 Alignment Risk Update reports that Model 7 scores well above the trend of earlier models on no-chain-of-thought reasoning evaluations. Raschka's reading is cautious on two counts:
+
+- **The curve alone does not identify a looped architecture.** Astra, known to be looped, produced a comparable jump; without knowing whether Model 7 reuses layers, no-CoT gains are consistent with several mechanisms.
+- **No-CoT gains do not make CoT obsolete.** In separate evaluations Astra scores higher *with* CoT than without, so latent computation and explicit reasoning tokens are additive, not substitutes.
+
+His forecast is that more architectures adopt looping in 2027 and that CoT survives but becomes more token-efficient.
+
 ---
 
 ## Recent Research
@@ -206,6 +231,19 @@ Astra's system card notes reduced monitorability of reasoning traces (mostly sho
 | **Multi-step reasoning** | Improves performance without adding parameters |
 
 **Conclusion:** Looping increases computational capacity for reasoning but doesn't expand knowledge storage. Information retrieval doesn't benefit; multi-step problem-solving does.
+
+### Depth Looping vs. Depth Stacking (Saunshi et al., ICLR 2025)
+
+The cleanest test of whether looping adds anything beyond equivalent depth stacks a 12-layer transformer looped twice (24 block applications) against a regular 24-layer transformer of the same width at the same compute budget.
+
+| Evaluation | 12-layer looped x2 | 24-layer standard |
+|---|---|---|
+| Math word problems | 34.3% | 29.3% |
+| Reasoning primitives | 51.2% | 47.5% |
+| Closed-book QA | Worse | Better |
+| Validation perplexity | Worse | Better |
+
+The looped model solved 5 more math problems per 100 while carrying half as many distinct parameter sets in its transformer blocks — and with *worse* validation perplexity. Perplexity and multi-step reasoning therefore respond differently to depth reuse: looping helps computation-heavy reasoning and hurts memorization-heavy retrieval.
 
 ### SMELT (September 2026)
 
@@ -252,6 +290,7 @@ Studies recurrence **across token positions** rather than depth:
 ## Evolution
 
 - **2026-09-10**: Initial extraction documenting GPT-6 Astra's looped transformer architecture and hidden reasoning. Established pattern: internal loops over same layer weights enable test-time compute scaling without visible reasoning tokens. Represents architectural evolution beyond standard feed-forward decoder stacks.
+- **2026-12-28**: Added open-weight looped-transformer evidence from Raschka's December 2026 roundup. Inkling 2 Mini Base supplies the first clean measurement of marginal loop cost (~5.8-5.9 ms/token per extra pass on a DGX Spark, so looping is a linear decode-time cost). Saunshi et al. (ICLR 2025) separates depth reuse from depth stacking: 34.3% vs 29.3% on math word problems at equal compute with worse validation perplexity. Anthropic Model 7's no-CoT improvements are consistent with, but do not establish, a looped architecture, and Astra's with-vs-without-CoT gap shows looping does not replace chain of thought. Cross-linked to [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]].
 
 ---
 
@@ -267,8 +306,11 @@ Studies recurrence **across token positions** rather than depth:
 - Beyond Parameters (Virtual Logic Depth): https://arxiv.org/abs/2506.18233
 - SMELT: https://arxiv.org/abs/2609.01343
 - Full-bandwidth transformer: https://arxiv.org/abs/2608.08888
+- Saunshi et al., "Looped Transformers" (ICLR 2025): https://arxiv.org/pdf/2502.17416
+- Thinking Machines, `Inkling-2-Mini-Base`: https://huggingface.co/thinkingmachines/Inkling-2-Mini-Base
+- Thinking Machines, variable-loop research checkpoint: https://huggingface.co/thinkingmachines/TML-d24-varloop-research
+- Anthropic, December 2026 Alignment Risk Update: https://assets.claude.com/3199356bf2d4d9dcf89f3d15d1eea9c3e40e2d40.pdf
 - Sebastian Raschka's LLM Architecture Gallery: https://www.sebastianraschka.com/llm-architecture-gallery/looped-depth-sharing/
 - Artificial Analysis Intelligence Index: https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index
 - ARC-AGI-3 benchmark: https://arcprize.org/arc-agi/3
 - Build a Reasoning Model From Scratch (book): https://amzn.to/4aAKiFY
-

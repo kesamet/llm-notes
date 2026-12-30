@@ -7,7 +7,7 @@ tags: [llm-architecture, attention, positional-encoding]
 concepts: [positional-encoding, rope, partial-rope, nope, sinusoidal-encoding, absolute-position-embeddings, attention]
 entities: [gpt-2, minimax-m3, smollm3, inkling, xlstm, llama, qwen, t5]
 status: draft
-related: [the-big-llm-architecture-comparison.md, from-gpt-2-to-gpt-oss-analyzing-the-architectural-advances.md, a-visual-guide-to-attention-variants-in-modern-llms.md, beyond-standard-llms.md]
+related: [the-big-llm-architecture-comparison.md, from-gpt-2-to-gpt-oss-analyzing-the-architectural-advances.md, a-visual-guide-to-attention-variants-in-modern-llms.md, beyond-standard-llms.md, looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap.md]
 ---
 
 # Understanding Positional Embeddings in Modern LLMs -- Wiki
@@ -259,6 +259,8 @@ In practice, full NoPE is rare in softmax-attention models. The common pattern i
 
 Related cross-page examples: Kimi Linear uses NoPE in MLA layers, and Trinity Large uses NoPE in global layers (see [[the-big-llm-architecture-comparison|The Big LLM Architecture Comparison]] and [[beyond-standard-llms|Beyond Standard LLMs]]).
 
+**Amazon Ergo (1.1T, December 2026)** is the largest recent addition to the RoPE + NoPE hybrid group. Its otherwise conservative design (sliding-window attention plus GQA, squared ReLU in the FFN/MoE experts) makes the mixed RoPE/NoPE choice stand out as a deliberate long-context decision at trillion-parameter scale. See [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]].
+
 ### Learned Relative Position Bias
 
 Instead of rotating vectors, this method adds a learned scalar bias to each scaled query-key dot product before softmax. The bias depends on the query token's hidden state and the distance (number of positions back) to the key.
@@ -312,6 +314,7 @@ Model attributions for partial RoPE and NoPE layers beyond this article (MiniMax
 | NoPE at `1.3B` degrades at the longest contexts | NoPE paper, `1.3B` code model | Next-token prediction | medium |
 | SmolLM3's 1-in-4 NoPE pattern improves long context | SmolLM3 model blog (author claim) | Long-context evaluations, unreported detail | low-medium (vendor claim) |
 | Gallery share of RoPE-everywhere declined from 2025 to 2026 | Author's LLM Architecture Gallery counts (Figure 35) | Share of gallery entries | medium (curated, not peer-reviewed) |
+| Amazon Ergo (1.1T) uses a RoPE + NoPE hybrid at trillion-parameter scale | Raschka, "Amazon Ergo 1.1T Architecture Notes" (2 Dec 2026) | Architecture fact sheet | high (published model architecture) |
 
 ---
 
@@ -338,6 +341,7 @@ Model attributions for partial RoPE and NoPE layers beyond this article (MiniMax
 ## Evolution
 
 - **2026-11-19**: Initial extraction. Documented the full positional-encoding lineage (learned absolute, fixed sinusoidal, RoPE, partial RoPE, NoPE, learned relative bias), the relative-offset invariance proof, a PyTorch implementation walkthrough, and 2025-2026 gallery trends showing RoPE's share declining while partial RoPE and mixed RoPE/NoPE designs grow.
+- **2026-12-28**: Added Amazon Ergo (1.1T) as the largest recent RoPE + NoPE hybrid, confirming the mixed design reached trillion-parameter scale in December 2026.
 
 ---
 

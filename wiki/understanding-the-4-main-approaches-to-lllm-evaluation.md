@@ -7,7 +7,7 @@ tags: [evaluation]
 concepts: [llm-evaluation, multiple-choice-benchmarks, verification-evaluation, arena-leaderboards, llm-as-judge, elo-rating, bradley-terry, process-reward-models]
 entities: []
 status: draft
-related: []
+related: [looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap.md]
 ---
 
 # Understanding the 4 Main Approaches to LLM Evaluation -- Wiki
@@ -40,7 +40,9 @@ related: []
 - [Strengths and Limitations](#strengths-and-limitations-3)
 - [Comparison of All Four Methods](#comparison-of-all-four-methods)
 - [Practical Guidance](#practical-guidance)
+- [Harness Effects and Context Compaction (2026)](#harness-effects-and-context-compaction-2026)
 - [Key Takeaways](#key-takeaways)
+- [Evolution](#evolution)
 - [References](#references)
 
 ---
@@ -219,6 +221,32 @@ For domain-specific applications (e.g., legal, medical), standard benchmarks lik
 
 ---
 
+## Harness Effects and Context Compaction (2026)
+
+Agentic benchmarks form a fifth evaluation pattern that the original taxonomy did not cover, and they introduce a confound the four methods lack: **the score depends on the harness as much as on the model.** The same model, given the same benchmark, produces different results depending on which agent scaffold wraps it.
+
+The December 2026 case study is Artificial Analysis's evaluation of DeepSeek V4.1 Flash. Two of the nine benchmarks in its Intelligence Index run under `mini-swe-agent` — a minimal harness that feeds shell output back verbatim, with **no context compaction**:
+
+| Benchmark | Index weight | DeepSeek under `mini-swe-agent` | DeepSeek in its own harness / Claude Code |
+|---|---|---|---|
+| Terminal-Bench-Science | 15% | ~30% success; 41% of attempts hit the 1M-token limit and counted as failures | 46.5% (Claude Code, with compaction) |
+| Terminal-Bench 4.1 | 10% | 53.03% | 61.1% |
+| FrontierCode-AA 2.0 | 15% | 28.40% | 29.49% |
+
+Without compaction, a repeated long traceback is copied into the context once per retry, so the agent runs out of window before it can converge. Substituting the model's own harness results moves its composite index from 40.64 to about 43.9 (+2.40 for Terminal-Bench-Science, +0.81 for Terminal-Bench 4.1, +0.16 for FrontierCode).
+
+Three lessons for reading leaderboards:
+
+1. **A composite score is a property of a (model, harness) pair.** A six-point index gap can be smaller than a harness choice's worth of error, so small deltas carry little information.
+2. **Per-benchmark and composite views can disagree.** On a native-harness Coding Agent Index, DeepSeek scored 48.99 against Kimi K3.1 Pro's 48.64 — while trailing by six points on the main index — because the coding index excludes Terminal-Bench-Science, where its harness deficit was largest.
+3. **A minimal shared harness and a vendor harness answer different questions.** The minimal harness is fair in the sense that no lab tuned for it, but almost no one uses `mini-swe-agent` in practice; the vendor harness is more representative but harder to compare across labs.
+
+The article's open question is whether re-running the failed tasks with compaction would recover the lost credit. Making room for a sixth attempt does not mean the same error disappears, which is why the "credit every context-exhaustion as a success" upper bound (~46.8) overstates the correction.
+
+Source: [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]], which reproduces Raschka's arithmetic from the AA benchmark weights.
+
+---
+
 ## Key Takeaways
 
 1. **No single evaluation method is sufficient.** Each approach has blind spots -- multiple-choice misses free-form ability, verifiers only work in deterministic domains, leaderboards are expensive and biased, judges depend on rubric and model choice. Combine at least two or three.
@@ -235,6 +263,14 @@ For domain-specific applications (e.g., legal, medical), standard benchmarks lik
 
 7. **The Bradley-Terry model is a strict upgrade over Elo for leaderboard ranking.** It's order-invariant and provides confidence intervals. Despite this, the community still uses "Elo" colloquially.
 
+8. **Agentic benchmarks add a fifth confound: the harness.** Under `mini-swe-agent` without context compaction, 41% of DeepSeek V4.1 Flash's Terminal-Bench-Science attempts exhausted the 1M-token window and counted as failures; substituting its own harness results moves its composite index by ~3 points. Score a model in the scaffold you will actually deploy it in, and treat small cross-model index deltas as inside the noise.
+
+---
+
+## Evolution
+
+- **2026-12-28**: Added a harness-effects section covering agentic benchmark evaluation. Documented the Artificial Analysis `mini-swe-agent` vs. native-harness discrepancy on DeepSeek V4.1 Flash (40.64 baseline index, ~43.9 with vendor scores substituted, 48.99 vs 48.64 on the Coding Agent Index), and generalized it to the principle that composite scores are (model, harness) measurements. Cross-linked to [[looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap|Looped Transformers, Qwen4 on the DGX Spark, and the Open Weight Gap]].
+
 ---
 
 ## References
@@ -249,4 +285,7 @@ For domain-specific applications (e.g., legal, medical), standard benchmarks lik
 - Leaderboard implementation code: https://github.com/rasbt/reasoning-from-scratch/tree/main/chF/03_leaderboards
 - Build a Reasoning Model (From Scratch): https://mng.bz/Nwr7
 - Process Reward Models: discussed in DeepSeek R1 (https://arxiv.org/abs/2501.12948)
-
+- Artificial Analysis Intelligence Benchmarking methodology: https://artificialanalysis.ai/methodology/intelligence-benchmarking
+- Artificial Analysis Coding Agents benchmarking methodology: https://artificialanalysis.ai/methodology/coding-agents-benchmarking
+- Raschka, "Kimi Wins on Intelligence, DeepSeek on Efficiency" (Dec 2026): https://sebastianraschka.com/blog/2026/kimi-k3-1-pro-vs-deepseek-v4-1-flash.html
+- mini-swe-agent: https://github.com/SWE-agent/mini-swe-agent

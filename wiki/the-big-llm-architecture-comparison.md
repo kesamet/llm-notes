@@ -7,7 +7,7 @@ tags: [llm-architecture]
 concepts: [attention, moe, normalization, positional-encoding, mtp, rope, swiglu, gqa]
 entities: [deepseek, qwen, llama, gemma, mistral]
 status: draft
-related: [understanding-positional-embeddings-in-modern-llms.md]
+related: [understanding-positional-embeddings-in-modern-llms.md, looped-transformers-qwen4-on-the-dgx-spark-and-the-open-weight-gap.md]
 ---
 
 # The Big LLM Architecture Comparison -- Wiki
@@ -310,6 +310,27 @@ Trains the LLM to predict multiple future tokens (t+1 ... t+k) at each position,
 - **Partial RoPE (p-RoPE)**: Only 25% of frequency pairs get positional information.
 - **Result**: Huge performance leap over Gemma 3 despite minimal architectural changes -- underscores that training recipes matter as much as architecture.
 
+### 23. Amazon Ergo
+- **Released**: Dec 2026
+- **Org**: Amazon
+- **Size**: 1.1T total, 55B active (fifth-largest open-weight model at release)
+- **Architecture**: Classic SWA + GQA, RoPE + NoPE hybrid, and **squared ReLU** instead of SwiGLU in the FFN / MoE experts (the same activation choice as Nemotron 3 Nano and Nemotron 3 Super)
+- **Benchmarks**: Took the US open-weight lead on the Artificial Analysis Intelligence Index at launch, behind only Kimi K3.1 Pro
+- **Result**: A conservative, proven design; the squared-ReLU experts are the only real departure from the SwiGLU default
+
+### 24. Qwen4-35B-A3B
+- **Released**: Dec 2026
+- **Org**: Alibaba
+- **Size**: "35B" nominal; about 55B once the 20B n-gram table, core model, and embeddings are counted
+- **Architecture**: 40 layers = 30 Gated DeltaNet + 10 **Qwen Sparse Attention (QSA)**, replacing Qwen3.6's full gated-attention layers (previewed at 125B in Qwen3.8-Flash-Next)
+- **Result**: 4.8x the generation throughput of dense Qwen3.8-27B on a DGX Spark at 8K context and `Q4_K_M`, paid for by ~12 GiB of extra RAM; `--lazy-mode on` recovers 10.9 GiB at a 3.5-5% speed cost
+
+### 25. Mistral Large 4
+- **Released**: Oct 2026
+- **Org**: Mistral
+- **Size**: 1T
+- **Architecture**: MLA combined with sparse attention -- the largest release of the October batch
+
 ---
 
 ## Architecture Comparison Table
@@ -339,6 +360,9 @@ Trains the LLM to predict multiple future tokens (t+1 ... t+k) at each position,
 | Trinity Large | MoE | 400B / 13B | Gated GQA + SWA (3:1) | MoE (coarse) | Depth-scaled sandwich | RoPE + NoPE (global) | -- |
 | GLM-5 | MoE | 744B / 40B | MLA + sparse attn | 256E, 8+1 active | Pre-Norm | RoPE | -- |
 | Gemma 4 | Dense+MoE | 31B / 27B MoE | GQA + SWA (5:1), V=K | -- / MoE | Pre+Post-Norm | p-RoPE (25%) | -- |
+| Amazon Ergo | MoE | 1.1T / 55B | GQA + SWA | MoE (squared ReLU experts) | -- | RoPE + NoPE | -- |
+| Qwen4 | MoE | 35B-A3B (~55B with n-gram table) | Gated DeltaNet + QSA (3:1) | MoE | -- | RoPE | -- |
+| Mistral Large 4 | MoE | 1T | MLA + sparse attn | -- | -- | -- | -- |
 
 ---
 
@@ -382,6 +406,7 @@ Gemma 4's huge quality leap over Gemma 3 with near-identical architecture demons
 - **2026-08-08**: Updated with reasoning effort control implementations across model families.
 - **2026-09-10**: Added context on looped transformers as architectural evolution beyond standard decoder stacks.
 - **2026-11-19**: Added learned relative position bias (Inkling, T5) to the positional encoding table, cross-linked to [[understanding-positional-embeddings-in-modern-llms|Understanding Positional Embeddings in Modern LLMs]]. Gallery-trend evidence: full RoPE remains most common but its share fell from 2025 to 2026; partial RoPE became the majority among RoPE-using models; mixed RoPE/NoPE designs are growing from a small base.
+- **2026-12-28**: Added Amazon Ergo (1.1T, SWA + GQA, RoPE + NoPE, squared-ReLU experts), Qwen4 (30:10 Gated DeltaNet + Qwen Sparse Attention, 20B n-gram table), and Mistral Large 4 (1T, MLA + sparse attention) from Raschka's December 2026 roundup. These close out the year's pattern: no new open-weight release uses full attention in every layer, and hybrid designs now span 1.7B to 2.8T parameters.
 
 ---
 
